@@ -14,7 +14,7 @@
     '<rect y="690" width="'+W+'" height="26" fill="'+(V==1?'#5a3a22':'#161a24')+'" opacity=".9"/></svg>' : '';
   var stars=''; if(V==2){ for(var i=0;i<90;i++) stars+='<i style="position:absolute;left:'+(rnd()*100).toFixed(1)+'%;top:'+(rnd()*55).toFixed(1)+'%;width:'+(rnd()<.15?3:2)+'px;height:'+(rnd()<.15?3:2)+'px;border-radius:50%;background:#fff;opacity:'+(.3+rnd()*.7).toFixed(2)+'"></i>'; }
   var bg = V==1?'<div class="sun"></div>':V==2?'<div class="stars">'+stars+'</div><div class="moon"></div>':V==3?'<div class="photo"></div><div class="shade"></div><div class="road"></div>':'<div class="track"></div><div class="tag">AVENTURA ENTRE MONTAÑAS</div>';
-  var logo = '<div class="nki-logo"><img src="./assets-nitrokart/img/logo-alpha.webp" alt=""></div>' + (V==4?'<div class="nki-logo reveal"><img src="./assets-nitrokart/img/logo-alpha.webp" alt=""></div>':'');
+  var logo = '<div class="nki-logo"><img src="./assets-nitrokart/img/logo-alpha.webp?v=2" alt="" decoding="sync"></div>' + (V==4?'<div class="nki-logo reveal"><img src="./assets-nitrokart/img/logo-alpha.webp?v=2" alt="" decoding="sync"></div>':'');
   var el=document.createElement('div'); el.className='nki v'+V; el.setAttribute('aria-hidden','true');
   el.innerHTML='<div class="nki-layer">'+bg+mtn+'</div><canvas></canvas>'+logo+'<button class="nki-skip" type="button">Saltar</button>';
   (document.body||document.documentElement).appendChild(el); document.body&&document.body.classList.add('nki-lock');
@@ -22,7 +22,7 @@
   function close(){ if(closed) return; closed=true; el.classList.add('out'); document.body.classList.remove('nki-lock'); try{sessionStorage.setItem('nkIntro','1');}catch(e){} setTimeout(function(){ el.remove(); if(api.onClose) api.onClose(); },700); }
   el.querySelector('.nki-skip').addEventListener('click',close);
   el.addEventListener('click',function(e){ if(e.target.closest('.nki-skip')) return; close(); });
-  var api = window.__nkIntro = { el:el, variant:V, ground:{1:.89,2:.89,3:.9,4:.79}[V], canvas:el.querySelector('canvas'), closed:function(){return closed;},
+  var api = window.__nkIntro = { el:el, t0:t0, variant:V, ground:{1:.89,2:.89,3:.9,4:.79}[V], canvas:el.querySelector('canvas'), closed:function(){return closed;},
     progress:function(p,sx){ el.style.setProperty('--sx',(sx*100).toFixed(1)+'%'); if(p>(V==4?.97:.55)&&!el.classList.contains('logo-in')) el.classList.add('logo-in'); },
     finished:function(){ setTimeout(close,V==4?900:700); }, close:close };
   requestAnimationFrame(function(){ el.classList.add('go'); });

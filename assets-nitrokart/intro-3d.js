@@ -95,7 +95,8 @@ async function run(){
     pos[i*3]=x+(Math.random()-.5)*wheelR; pos[i*3+1]=y+Math.random()*wheelR*.3; pos[i*3+2]=(Math.random()-.5)*L*.35;
     vel[i].set(-(.25+Math.random()*.6)*spd, (.15+Math.random()*.5)*spd*.45, (Math.random()-.5)*spd*.3); } };
   // recorrido: entra ya en movimiento y cruza a velocidad casi constante
-  const D=3000, x0=-vw/2-L*.9, x1=vw/2+L*.9; I.driving=true;
+  const wait=(I.t0||0)+850-performance.now(); if(wait>0) await new Promise(r=>setTimeout(r,wait)); if(I.closed()) return;
+  const D=3000, x0=-vw/2-L*.6, x1=vw/2+L*.9; I.driving=true; I.driveAt=performance.now();
   let t0=performance.now(), last=t0, done=false, prevX=x0, spin=0, vy=0, off=0;
   function frame(now){
     if(I.closed()){ R.dispose(); return; }
