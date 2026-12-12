@@ -88,6 +88,35 @@ apply(clone(DEFAULT));
   fetch(url,{cache:'no-store'}).then(function(r){ if(!r.ok) throw 0; return r.json(); }).then(function(j){ apply(sanitize(j)); }).catch(function(){});
 })();
 
+/* ---------- Contador de escaneos del QR y visitas (contador público abacus, no guarda datos personales) ---------- */
+var STATS='https://abacus.jasoncameron.dev/', NS='nitrokartzapatoca';
+function dayKey(back){ return new Date(Date.now()-5*36e5-(back||0)*864e5).toISOString().slice(0,10); } // hora de Colombia
+function hit(k){ fetch(STATS+'hit/'+NS+'/'+k,{cache:'no-store',keepalive:true}).catch(function(){}); }
+function store(s,k,v){ try{ if(v===undefined) return window[s].getItem(k); window[s].setItem(k,v); }catch(e){ return null; } }
+(function count(){
+  var q=new URLSearchParams(location.search), fromQr=q.has('qr');
+  if(fromQr){ q.delete('qr'); var rest=q.toString(); history.replaceState(null,'',location.pathname+(rest?'?'+rest:'')+location.hash); } // así recargar no cuenta doble
+  if(!/^(www\.)?nitrokartzapatoca\.com$/.test(location.hostname)) return;
+  var own=null; try{ own=JSON.parse(store('localStorage',LS)||'null'); }catch(e){}
+  if(store('localStorage','nkOwner')||(own&&own.token)) return; // los equipos del dueño no cuentan
+  if(!store('sessionStorage','nkSeen')){ store('sessionStorage','nkSeen','1'); hit('visitas'); }
+  if(fromQr){ hit('qr-total'); hit('qr-dia-'+dayKey()); if(!store('localStorage','nkQr')){ store('localStorage','nkQr','1'); hit('qr-personas'); } }
+})();
+function readStat(k){ return fetch(STATS+'get/'+NS+'/'+k,{cache:'no-store'}).then(function(r){ if(r.status===404) return 0; if(!r.ok) throw 0; return r.json().then(function(j){ return Number(j.value)||0; }); }); }
+function drawStats(){
+  var box=$('#admStats',adm); if(!box) return;
+  box.innerHTML='<p class="sm">Cargando cifras…</p>';
+  var days=[0,1,2,3,4,5,6].map(dayKey);
+  Promise.all(['qr-total','qr-personas','visitas'].concat(days.map(function(d){return 'qr-dia-'+d;})).map(readStat)).then(function(v){
+    var week=v.slice(3), sum=week.reduce(function(a,b){return a+b;},0), max=Math.max.apply(null,week.concat(1));
+    var tile=function(n,l){ return '<div class="st"><b>'+n+'</b><span>'+l+'</span></div>'; };
+    var bars=days.map(function(d,i){ var lab=i===0?'Hoy':['dom','lun','mar','mié','jue','vie','sáb'][new Date(d+'T12:00:00Z').getUTCDay()]; return '<div class="bar"><em>'+week[i]+'</em><i style="height:'+Math.round(week[i]/max*46+2)+'px"></i><span>'+lab+'</span></div>'; }).reverse().join('');
+    box.innerHTML='<div class="sts">'+tile(week[0],'Hoy')+tile(sum,'Últimos 7 días')+tile(v[0],'Total escaneos')+tile(v[1],'Celulares distintos')+'</div>'+
+      '<div class="bars">'+bars+'</div>'+
+      '<p class="sm">Visitas totales a la página (por QR o por enlace): <b>'+v[2]+'</b>. Se cuenta desde el 12 de diciembre de 2026; los equipos conectados a este panel no cuentan.</p>';
+  }).catch(function(){ box.innerHTML='<p class="sm">No pude leer las cifras. Espera unos segundos y pulsa Actualizar.</p>'; });
+}
+
 /* ---------- Panel de administrador (5 toques en el logo) ---------- */
 var taps=0,tmr=null;
 function onLogo(e){
@@ -151,7 +180,7 @@ async function connect(){
     if(c.status===200){ var j=await c.json(); S.sha=j.sha; try{ S.data=sanitize(JSON.parse(fromB64utf8(j.content))); }catch(e){ S.data=clone(DEFAULT); } }
     else if(c.status===404){ S.sha=null; S.data=clone(CUR); }
     else return viewLogin('No pude leer content.json ('+c.status+').');
-    saveCfg(S.cfg); viewEditor();
+    saveCfg(S.cfg); store('localStorage','nkOwner','1'); viewEditor();
   }catch(e){ viewLogin('No hay conexión con GitHub. Revisa el internet e intenta de nuevo.'); }
 }
 
@@ -166,6 +195,8 @@ async function prep(file,max,q){
 function viewEditor(){
   var d=S.data;
   shell('<p class="sm">Cambia lo que quieras y pulsa <b>Publicar</b>. Los cambios aparecen en la página en unos minutos.</p>'+
+   '<h4>Escaneos del código QR</h4><div id="admStats"></div>'+
+   '<div class="acts" style="margin-top:6px"><button class="abtn g" id="stR">Actualizar cifras</button></div>'+
    '<h4>Precios (pesos)</h4><div class="row">'+
    '<div><label for="pG">Go kart</label><input id="pG" type="number" inputmode="numeric" min="0" step="1000" value="'+d.prices.gokart+'"></div>'+
    '<div><label for="pB1">Buggy · 1 persona</label><input id="pB1" type="number" inputmode="numeric" min="0" step="1000" value="'+d.prices.buggy1+'"></div>'+
@@ -179,7 +210,8 @@ function viewEditor(){
    '<div class="acts"><button class="abtn g" id="gAdd">+ Agregar fotos</button><input type="file" id="gFile" accept="image/*" multiple hidden></div>'+
    '<div id="admMsg" class="msg"></div>'+
    '<div class="acts"><button class="abtn" id="aPub">Publicar cambios</button><button class="abtn g" id="aOut">Desconectar</button></div>');
-  drawHero(); drawList();
+  drawHero(); drawList(); drawStats();
+  $('#stR',adm).addEventListener('click',drawStats);
   $('#hBtn',adm).addEventListener('click',function(){$('#hFile',adm).click();});
   $('#hRst',adm).addEventListener('click',function(){ S.data.hero=''; delete S.heroNew; drawHero(); });
   $('#hFile',adm).addEventListener('change',async function(e){ var f=e.target.files[0]; if(!f) return; msg('Preparando foto…','in'); try{ S.heroNew=await prep(f,2000,.86); drawHero(); msg('Foto lista. Pulsa Publicar para guardarla.','ok'); }catch(x){ msg('No pude leer esa foto.','er'); } });
