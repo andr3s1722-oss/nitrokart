@@ -99,20 +99,24 @@ function store(s,k,v){ try{ if(v===undefined) return window[s].getItem(k); windo
   if(!/^(www\.)?nitrokartzapatoca\.com$/.test(location.hostname)) return;
   var own=null; try{ own=JSON.parse(store('localStorage',LS)||'null'); }catch(e){}
   if(store('localStorage','nkOwner')||(own&&own.token)) return; // los equipos del dueño no cuentan
-  if(!store('sessionStorage','nkSeen')){ store('sessionStorage','nkSeen','1'); hit('visitas'); }
+  if(!store('sessionStorage','nkSeen')){ store('sessionStorage','nkSeen','1'); hit('visitas');
+    if(!fromQr&&!document.referrer){ hit('directo'); hit('directo-dia-'+dayKey()); } } // entrada directa: QR antiguo, WhatsApp o dirección escrita
   if(fromQr){ hit('qr-total'); hit('qr-dia-'+dayKey()); if(!store('localStorage','nkQr')){ store('localStorage','nkQr','1'); hit('qr-personas'); } }
 })();
-function readStat(k){ return fetch(STATS+'get/'+NS+'/'+k,{cache:'no-store'}).then(function(r){ if(r.status===404) return 0; if(!r.ok) throw 0; return r.json().then(function(j){ return Number(j.value)||0; }); }); }
+function readStat(k,n){ n=n||0; return fetch(STATS+'get/'+NS+'/'+k,{cache:'no-store'}).then(function(r){ if(r.status===404) return 0;
+    if(r.status===429&&n<4) return new Promise(function(ok){ setTimeout(ok,1200+Math.random()*1500); }).then(function(){ return readStat(k,n+1); }); // el contador limita ráfagas: reintenta
+    if(!r.ok) throw 0; return r.json().then(function(j){ return Number(j.value)||0; }); }); }
 function drawStats(){
   var box=$('#admStats',adm); if(!box) return;
   box.innerHTML='<p class="sm">Cargando cifras…</p>';
   var days=[0,1,2,3,4,5,6].map(dayKey);
-  Promise.all(['qr-total','qr-personas','visitas'].concat(days.map(function(d){return 'qr-dia-'+d;})).map(readStat)).then(function(v){
-    var week=v.slice(3), sum=week.reduce(function(a,b){return a+b;},0), max=Math.max.apply(null,week.concat(1));
+  Promise.all(['qr-total','qr-personas','visitas','directo'].concat(days.map(function(d){return 'qr-dia-'+d;})).concat(days.map(function(d){return 'directo-dia-'+d;})).map(readStat)).then(function(v){
+    var dir=v.slice(11), week=v.slice(4,11), sum=week.reduce(function(a,b){return a+b;},0), dsum=dir.reduce(function(a,b){return a+b;},0), max=Math.max.apply(null,week.concat(1));
     var tile=function(n,l){ return '<div class="st"><b>'+n+'</b><span>'+l+'</span></div>'; };
     var bars=days.map(function(d,i){ var lab=i===0?'Hoy':['dom','lun','mar','mié','jue','vie','sáb'][new Date(d+'T12:00:00Z').getUTCDay()]; return '<div class="bar"><em>'+week[i]+'</em><i style="height:'+Math.round(week[i]/max*46+2)+'px"></i><span>'+lab+'</span></div>'; }).reverse().join('');
     box.innerHTML='<div class="sts">'+tile(week[0],'Hoy')+tile(sum,'Últimos 7 días')+tile(v[0],'Total escaneos')+tile(v[1],'Celulares distintos')+'</div>'+
       '<div class="bars">'+bars+'</div>'+
+      '<p class="sm"><b>Entradas directas</b> (sin venir de otra página; aquí cae el QR anterior, pero también los enlaces de WhatsApp y quien escribe la dirección): hoy <b>'+dir[0]+'</b> · 7 días <b>'+dsum+'</b> · total <b>'+v[3]+'</b>.</p>'+
       '<p class="sm">Visitas totales a la página (por QR o por enlace): <b>'+v[2]+'</b>. Se cuenta desde el 12 de diciembre de 2026; los equipos conectados a este panel no cuentan.</p>';
   }).catch(function(){ box.innerHTML='<p class="sm">No pude leer las cifras. Espera unos segundos y pulsa Actualizar.</p>'; });
 }
